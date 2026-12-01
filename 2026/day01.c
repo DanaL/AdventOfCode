@@ -40,7 +40,14 @@ int main(void)
 	qsort(items, ARR_SIZE, sizeof(Item), cmp_items);
 	
 	int p1 = items[0].number * items[1].number * items[2].number;
-	printf("day part 1: %d\n", p1);
+	printf("day 1 part 1: %d\n", p1);
+
+	int j = ARR_SIZE - 1;
+	while (j >= 0 && items[j].count == 0)
+		--j;
+
+	int p2 = items[j].number * items[j-1].number * items[j-2].number;
+	printf("day 1 part 2: %d\n", p2);
 
 	return 0;
 }
