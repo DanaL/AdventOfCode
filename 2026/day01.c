@@ -23,8 +23,6 @@ int cmp_items(const void *a, const void *b) {
 int main(void)
 {	
 	Item items[ARR_SIZE];
-	
-	int array[1000];
 	for (int j = 0; j < ARR_SIZE; j++) {
 		items[j].number = j;
 		items[j].count = 0;
@@ -36,8 +34,9 @@ int main(void)
 		int n = atoi(buffer);
 		items[n].count++;
 	}
+	fclose(fp);
 
-	qsort(items, ARR_SIZE, sizeof(Item), cmp_items);
+	qsort(items, ARR_SIZE, sizeof *items, cmp_items);
 	
 	int p1 = items[0].number * items[1].number * items[2].number;
 	printf("day 1 part 1: %d\n", p1);
