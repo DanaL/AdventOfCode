@@ -97,8 +97,6 @@ char move(char curr, int *arr, int arr_size)
 		}
 	}
 	
-	//printf("%c %d\n", ch, longest);
-
 	return ch;
 }
 
@@ -118,7 +116,7 @@ int part2(char *input)
 	{
 		char next = move(curr, counts, 6);
 		int n = ch_to_val(next);
-		while (counts[n] > 0) {
+		while (curr == next && counts[n] > 0) {
 			total += steps(curr, next);
 			counts[n] -= 1;
 		}
