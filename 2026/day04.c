@@ -2,7 +2,6 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
-#include <limits.h>
 
 #define BUFF_LEN 1024
 
@@ -11,32 +10,21 @@ size_t shortest_substring(const char *s, size_t len)
   size_t width = 1;
   
   do 
-  {
-    char *letter = malloc(width);
-    for (size_t j = 0; j < width; j++) {
-      letter[j] = '?';
-    }
-
+  {    
     for (size_t col = 0; col < width; col++) {
-      for (size_t pos = 0; pos + col < len; pos += width) {
-        char ch = s[pos+col];
-        size_t n = (pos + col) % width;
-        if (ch == '?') 
+      char seen = '?';
+      for (size_t j = col; j < len; j += width) {
+        if (s[j] == '?')
           continue;
-
-        if (letter[n] == '?') {
-          letter[n] = ch;
-        } 
-        else if (letter[n] != ch) {
+        if (seen == '?')
+          seen = s[j];
+        else if (s[j] != seen)
           goto bad_pattern;
-        }
       }
     }
 
     return width;
-
 bad_pattern:
-    free(letter);
     ++width;
   }
   while (true);
@@ -56,12 +44,39 @@ void p1(void)
 
   fclose(fp);
 
-  printf("P1: %d", total_instructions);
+  printf("P1: %d\n", total_instructions);
+}
+
+void p2(void)
+{
+  char *s = NULL;
+  char buffer[BUFF_LEN];
+  FILE *fp = fopen("data/day04.txt", "r");
+  size_t size = 0;
+  size_t curr = 0;
+
+  while (fgets(buffer, BUFF_LEN, fp) != NULL) {
+	   buffer[strlen(buffer) - 1] = '\0';	   
+	   size += strlen(buffer);
+	   s = realloc(s, size);
+
+      for (size_t j = 0; j < strlen(buffer); j++) {
+        s[curr++] = buffer[j];
+      }
+	}
+  
+  fclose(fp);
+  
+  if (s) {
+    printf("P2: %zu\n", shortest_substring(s, strlen(s)));
+    free(s);
+  }
 }
 
 int main(void)
 {
   p1();
+  p2();
 
   return 0;
 }

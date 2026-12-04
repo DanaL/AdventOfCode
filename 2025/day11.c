@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+#include <stdbool.h>
 
 #define BUFF_LEN 128
 
@@ -90,9 +91,9 @@ typedef struct memo_node {
   uint64_t count;
   struct memo_node *next;
 } MemoNode;
-MemoNode **path_counts;
+MemoNode **cache;
 
-void path_counts_insert(MemoNode **pc, const char name[3], uint64_t count)
+void memoize(MemoNode **pc, const char name[3], uint64_t count)
 {
   size_t hash = ht_hash(name);
   MemoNode *node = malloc(sizeof(MemoNode));
@@ -103,7 +104,7 @@ void path_counts_insert(MemoNode **pc, const char name[3], uint64_t count)
   pc[hash] = node;
 }
 
-uint64_t path_counts_find(MemoNode **pc, const char name[3])
+uint64_t check_cache(MemoNode **pc, const char name[3])
 {
   size_t hash = ht_hash(name);
   MemoNode *node = pc[hash];
@@ -137,7 +138,7 @@ uint64_t count_paths(HTNode **ht, const char node[3], const char goal[3])
     return 1;
   }
 
-  uint64_t cached = path_counts_find(path_counts, node);
+  uint64_t cached = check_cache(cache, node);
   if (cached > 0) {
     return cached;
   }
@@ -149,7 +150,7 @@ uint64_t count_paths(HTNode **ht, const char node[3], const char goal[3])
   }
   connections_free(c);
 
-  path_counts_insert(path_counts, node, total);
+  memoize(cache, node, total);
 
   return total;
 }
@@ -158,11 +159,54 @@ void part1(HTNode **ht)
 {
   char start[3] = { 'y', 'o', 'u' };
   char goal[3] = { 'o', 'u', 't'};
-  path_counts = calloc(HASH_TABLE_CAPACITY, sizeof(MemoNode*));
+  cache = calloc(HASH_TABLE_CAPACITY, sizeof(MemoNode*));
   
   printf("P1: %llu\n", count_paths(ht, start, goal));
   
-  path_counts_free(path_counts);
+  path_counts_free(cache);
+}
+
+char dac[3] = { 'd', 'a', 'c'};
+char fft[3] = { 'f', 'f', 't'};
+
+uint64_t p2_check_path(HTNode **ht, bool dac_passed, bool fft_passed, const char node[3], const char end[3])
+{
+  if (memcmp(node, end, 3) == 0) {
+    printf("%d %d\n", dac_passed, fft_passed);
+    return dac_passed && fft_passed ? 1 : 0;
+  }
+
+  uint64_t cached = check_cache(cache, node);
+  if (cached > 0) {
+    return cached;
+  }
+
+  if (!dac_passed && memcmp(node, dac, 3) == 0)
+    dac_passed = true;
+  if (!fft_passed && memcmp(node, fft, 3) == 0)
+    fft_passed = true;
+
+  uint64_t total = 0;
+  Connections *c = ht_get_connection(ht, node);
+  for (size_t j = 0; j < c->num_items; j++) {
+    total += p2_check_path(ht, dac_passed, fft_passed, c->items[j], end);    
+  }
+  connections_free(c);
+
+  memoize(cache, node, total);
+
+  return total;
+}
+
+void part2(HTNode **ht)
+{
+  char start[3] = { 's', 'v', 'r' };
+  char goal[3] = { 'o', 'u', 't'};
+  cache = calloc(HASH_TABLE_CAPACITY, sizeof(MemoNode*));
+  
+  printf("P2: %llu\n", p2_check_path(ht, false, false, start, goal));
+  
+  path_counts_free(cache);
 }
 
 int main(void)
@@ -185,8 +229,9 @@ int main(void)
   }
   fclose(fp);
 
-  part1(ht);
-  
+  //part1(ht);
+  part2(ht);
+
   ht_free(ht);
 
   return 0;
