@@ -44,7 +44,7 @@ void p1(void)
 
   fclose(fp);
 
-  printf("P1: %d\n", total_instructions);
+  printf("P1: %zu\n", total_instructions);
 }
 
 void p2(void)
