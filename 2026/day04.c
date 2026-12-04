@@ -30,16 +30,16 @@ void ds_print(DStr *str)
    printf("\n");
 }
 
-DStr* ds_copy_slice(DStr* str, size_t start, size_t length)
+DStr* ds_copy_slice(DStr* str, size_t start, size_t num_chars)
 {
-  if (start + length > str->length) {
+  if (start + num_chars > str->length) {
     fprintf(stderr, "Error: attempt to slice past the end of DStr\n");
     exit(EXIT_FAILURE);  
   }
   
-  DStr *slice = ds_init(length - start);  
+  DStr *slice = ds_init(num_chars);  
   size_t c = 0, curr = start;
-  while (curr < length) {
+  while (curr < num_chars) {
     slice->chars[c++] = str->chars[curr++];  
   }
   
@@ -79,6 +79,10 @@ int main(void)
   pattern->chars[2] = 'b';
   
   printf("%d\n", matches(ds, pattern));
+  
+  DStr *foo = ds_copy_slice(ds, 1, 4);
+  ds_print(foo);
+  ds_free(foo);
   
   ds_free(ds);
   ds_free(pattern);
