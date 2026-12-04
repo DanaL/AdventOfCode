@@ -154,11 +154,21 @@ uint64_t count_paths(HTNode **ht, const char node[3], const char goal[3])
   return total;
 }
 
+void part1(HTNode **ht)
+{
+  char start[3] = { 'y', 'o', 'u' };
+  char goal[3] = { 'o', 'u', 't'};
+  path_counts = calloc(HASH_TABLE_CAPACITY, sizeof(MemoNode*));
+  
+  printf("P1: %llu\n", count_paths(ht, start, goal));
+  
+  path_counts_free(path_counts);
+}
+
 int main(void)
 {
   HTNode **ht = calloc(HASH_TABLE_CAPACITY, sizeof(HTNode*));
-  path_counts = calloc(HASH_TABLE_CAPACITY, sizeof(MemoNode*));
-
+  
   char buffer[BUFF_LEN];
   char name[3], con[3];
   FILE *fp = fopen("data/day11.txt", "r");
@@ -175,14 +185,8 @@ int main(void)
   }
   fclose(fp);
 
-  name[0] = 'y';
-  name[1] = 'o';
-  name[2] = 'u';  
+  part1(ht);
   
-  char goal[3] = { 'o', 'u', 't'};
-  printf("P1: %llu\n", count_paths(ht, name, goal));
-
-  path_counts_free(path_counts);
   ht_free(ht);
 
   return 0;
