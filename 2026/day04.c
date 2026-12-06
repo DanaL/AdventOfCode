@@ -49,13 +49,13 @@ void p1(void)
 
 void p2(void)
 {
-  char *s = NULL;
+  char *s = nullptr;
   char buffer[BUFF_LEN];
   FILE *fp = fopen("data/day04.txt", "r");
   size_t size = 0;
   size_t curr = 0;
 
-  while (fgets(buffer, BUFF_LEN, fp) != NULL) {
+  while (fgets(buffer, BUFF_LEN, fp) != nullptr) {
 	   buffer[strlen(buffer) - 1] = '\0';	   
 	   size += strlen(buffer);
 	   s = realloc(s, size);
