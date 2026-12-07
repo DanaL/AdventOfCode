@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdbool.h>
 
 #define BUFF_LEN 1024
 #define NAME_LEN 7
@@ -79,6 +80,18 @@ Clue *table_find(const char *name)
     return NULL;
 }
 
+// Redundant to table_find, really, but makes conceptual sense to me
+bool table_has_key(const char *name)
+{
+    Bucket *b = &clues[hash(name)];
+    for (int j = 0; j < b->count; j++) {
+        if (strcmp(b->items[j].name, name) == 0)
+            return true;
+    }
+
+    return false;
+}
+
 int str_index_of(const char *s, char ch)
 {
     char *pos = strchr(s, ch);
@@ -149,13 +162,33 @@ void print_clue(const Clue *clue)
     }
 }
 
+// This is the case where we have a rule like:
+//   FOO is +17,-161 from BAR
+// and we we have co-ords for FOO but not BAR. So, BAR will be:
+//    BAR.x = FOO.x - 17
+//    BAR.y = FOO.y - (-161)
+void reverse_lookup_rel(const char *clue_name, char *rel_name)
+{
+    // I assume at this point the FOO part of 'FOO is +17,-161 from BAR'
+    // must have been resolved?
+    // Clue *clue = table_find(clue_name);    
+    // Coords coords = clue->u.cval;
+
+    // Clue rel;
+    // strcpy(rel.name, rel_name);
+    // rel.type == COORD;
+    //rel.u.cval.x = coords.x - coords->u.rval.x;
+}
+
 Coords calc_coords(const char *name)
 {
+    printf("%s\n", name);
     Clue *clue = table_find(name);
     if (!clue) {
         fprintf(stderr, "Unknown clue '%s'\n", name);
         exit(1);
     }
+    print_clue(clue);
 
     if (clue->type == COORD)
         return clue->u.cval;
@@ -164,12 +197,17 @@ Coords calc_coords(const char *name)
     switch (clue->type) {
         case REL:
             Relative rel = clue->u.rval;
+             if (!table_has_key(rel.name)) {
+                printf("%s not found!\n", rel.name);
+                printf(" based off of %s %d\n", name, table_has_key(name));
+                //reverse_lookup_rel(clue->name, rel.name)
+             }
             Coords base = calc_coords(rel.name);
             result.x = base.x + rel.x;
             result.y = base.y + rel.y;
             break;
         case BETWEEN:
-            Between between = clue->u.bval;
+            Between between = clue->u.bval;            
             Coords a = calc_coords(between.a);
             Coords b = calc_coords(between.b);
             result.x = (a.x + b.x) / 2;
@@ -195,8 +233,24 @@ int main(void)
     }
     fclose(fp);
 
-    Coords result = calc_coords("SHOVEL");
-    printf("%d,%d\n", result.x, result.y);
+    //Coords result = calc_coords("SHOVEL");
+    //printf("P1: %d,%d\n", result.x, result.y);
+    
+    
+    // DDB is between VDQTGB and QK
+    Coords result = calc_coords("KVBBCC");
+    printf("KVBBCC %d,%d\n", result.x, result.y);
+    //result = calc_coords("VDQTGB");
+    //printf("VDQTGB %d,%d\n", result.x, result.y);
+
+
+    // result = calc_coords("HKFWTW");
+    // printf("HKFWTW %d,%d\n", result.x, result.y);
+
+    // result = calc_coords("HN");
+    // printf("HN %d,%d\n", result.x, result.y);
+    // result = calc_coords("CM");
+    // printf("CM %d,%d\n", result.x, result.y);
 
     return 0;
 }
