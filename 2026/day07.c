@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define BUFF_LEN 1024
 #define NAME_LEN 7
@@ -34,6 +35,98 @@ typedef struct {
     } u;
 } Clue;
 
+// A little, dumb hashtable
+#define TABLE_SIZE 1024
+#define BUCKET_LEN 8
+
+typedef struct {
+    int count;
+    Clue items[BUCKET_LEN];
+} Bucket;
+
+static Bucket clues[TABLE_SIZE];
+
+static unsigned hash(const char *s)
+{
+    unsigned h = 2166136261u;
+    while (*s) {
+        h ^= (unsigned char)*s++;
+        h *= 16777619u;
+    }
+
+    return h & (TABLE_SIZE - 1);
+}
+
+void table_insert(const Clue *c)
+{
+    Bucket *b = &clues[hash(c->name)];
+    if (b->count == BUCKET_LEN) {
+        fprintf(stderr, "Bucket full for %s\n", c->name);
+        exit(1);
+    }
+
+    b->items[b->count++] = *c;
+}
+
+Clue *table_find(const char *name) 
+{
+    Bucket *b = &clues[hash(name)];
+    for (int j = 0; j < b->count; j++) {
+        if (strcmp(b->items[j].name, name) == 0)
+            return &b->items[j];
+    }
+
+    return NULL;
+}
+
+int str_index_of(const char *s, char ch)
+{
+    char *pos = strchr(s, ch);
+    if (pos == NULL)
+        return -1;
+    return pos - s;
+}
+
+Clue parse_line(char *s)
+{
+    char *sub, *end;
+    int p = str_index_of(s, ' ');    
+    Clue clue = {0};
+    memcpy(clue.name, s, p);
+    clue.name[p] = '\0';
+
+    if ((sub = strstr(s, "between")) != NULL) {
+        clue.type = BETWEEN;
+
+        sub += 8;
+        end = strchr(sub, ' ');
+        memcpy(clue.u.bval.a, sub, end - sub);        
+        clue.u.bval.a[end - sub] = '\0';
+        end += 5; // skip " and "
+        strcpy(clue.u.bval.b, end);
+    }
+    else if (strstr(s, "from")) {
+        clue.type = REL;
+
+        sub = strstr(s, "is") + 2;
+        clue.u.rval.x = strtol(sub, &end, 10);
+        ++end;
+        clue.u.rval.y = strtol(end, &end, 10);
+        sub = strstr(end, "from") + 5;
+        strcpy(clue.u.rval.name, sub);        
+    }
+    else {
+        clue.type = COORD;
+
+        sub = strstr(s, "at") + 2;
+        clue.u.cval.x = strtol(sub, &end, 10);
+        ++end;
+        clue.u.cval.y = strtol(end, NULL, 10);        
+    }
+
+    return clue;
+}
+
 void print_clue(const Clue *clue)
 {
     printf("%s: ", clue->name);
@@ -45,44 +138,65 @@ void print_clue(const Clue *clue)
             printf("%d,", clue->u.rval.x);
             if (clue->u.rval.y > 0)
                 putchar('+');
-            printf("%d from %s\n", clue->u.rval.y, clue->u.rval.name);            
+            printf("%d from %s.\n", clue->u.rval.y, clue->u.rval.name);            
             break;
         case BETWEEN:
-            printf("is between %s and %s\n", clue->u.bval.a, clue->u.bval.b);
+            printf("is between %s and %s.\n", clue->u.bval.a, clue->u.bval.b);
             break;
         case COORD:
-            printf("is at ");
-            if (clue->u.cval.x > 0)
-                putchar('+');
-            printf("%d,", clue->u.cval.x);
-            if (clue->u.cval.y > 0)
-                putchar('+');
-            printf("%d\n", clue->u.cval.y);
+            printf("is at %d,%d.\n", clue->u.cval.x, clue->u.cval.y);
             break;
-
     }
-    
+}
+
+Coords calc_coords(const char *name)
+{
+    Clue *clue = table_find(name);
+    if (!clue) {
+        fprintf(stderr, "Unknown clue '%s'\n", name);
+        exit(1);
+    }
+
+    if (clue->type == COORD)
+        return clue->u.cval;
+
+    Coords result;
+    switch (clue->type) {
+        case REL:
+            Relative rel = clue->u.rval;
+            Coords base = calc_coords(rel.name);
+            result.x = base.x + rel.x;
+            result.y = base.y + rel.y;
+            break;
+        case BETWEEN:
+            Between between = clue->u.bval;
+            Coords a = calc_coords(between.a);
+            Coords b = calc_coords(between.b);
+            result.x = (a.x + b.x) / 2;
+            result.y = (a.y + b.y) / 2;
+            break;
+    }
+
+    clue->type = COORD;
+    clue->u.cval = result;
+
+    return result;
 }
 
 int main(void)
 {
-    printf("hello, day 7?\n");
     char buffer[BUFF_LEN];
     FILE *fp = fopen("data/day07.txt", "r");
 
     while (fgets(buffer, BUFF_LEN, fp) != NULL) {
         buffer[strlen(buffer) - 1] = '\0';
-        printf("%s\n", buffer);
+        Clue clue = parse_line(buffer);
+        table_insert(&clue);
     }
     fclose(fp);
 
-    Clue clue =  { .name = "DDD" };
-    clue.type = BETWEEN;
-
-    Between b = { .a = "AAA", .b = "CFQ"};
-    clue.u.bval = b;
-
-    print_clue(&clue);
+    Coords result = calc_coords("SHOVEL");
+    printf("%d,%d\n", result.x, result.y);
 
     return 0;
 }
