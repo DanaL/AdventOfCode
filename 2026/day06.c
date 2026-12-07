@@ -156,19 +156,23 @@ bool correct_orientation(Coords c)
     return c.col_one < c.col_two && c.col_one < c.col_three && c.row_two < c.row_one && c.row_three > c.row_one;
 }
 
-void rotate(Coords in, Coords *out, int width)
+void rotate(Coords *out, int width)
 {
-    out->row_one = in.col_one;
-    out->col_one = width - 1 - in.row_one;
+    int x = out->row_one;
+    out->row_one = out->col_one;
+    out->col_one = width - 1 - x;
 
-    out->row_two = in.col_two;
-    out->col_two = width - 1 - in.row_two;
+    x = out->row_two;
+    out->row_two = out->col_two;
+    out->col_two = width - 1 - x;
 
-    out->row_three = in.col_three;
-    out->col_three = width - 1 - in.row_three;
+    x = out->row_three;
+    out->row_three = out->col_three;
+    out->col_three = width - 1 - x;
 
-    out->row_2026 = in.col_2026;
-    out->col_2026 = width - 1 - in.row_2026;
+    x = out->row_2026;
+    out->row_2026 = out->col_2026;
+    out->col_2026 = width - 1 - x;
 }
 
 void flip_horizontal(Coords *out, int middle)
@@ -212,17 +216,13 @@ void p2(Entry **table, int width, int corner1, int corner2)
     find_row_col(width, matrix, 2026, &coords.row_2026, &coords.col_2026);
 
     for (int j = 0; j < 4; j++) {
-        Coords transformed;
-        rotate(coords, &transformed, width);
+        rotate(&coords, width);
 
-        coords = transformed;
-        if (correct_orientation(transformed))
+        if (correct_orientation(coords))
             break;
-        flip_horizontal(&transformed, width / 2);
-        if (correct_orientation(transformed)) {
-            coords = transformed;
+        flip_horizontal(&coords, width / 2);
+        if (correct_orientation(coords))
             break;
-        }
     }
 
     int row_delta = 47 - coords.row_one;
