@@ -2,9 +2,11 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <inttypes.h>
 
 #define BUFF_LEN 1024
 
+#define NONE  0b0000
 #define NORTH 0b0001
 #define SOUTH 0b0010
 #define EAST  0b0100
@@ -91,7 +93,7 @@ void set_tile(Board board, int row, int col, char ch)
 
 uint8_t adj_damaged(Board board, int row, int col)
 {
-    uint8_t dmg = 0;
+    uint8_t dmg = NONE;
     if (tile_at(board, row - 1, col) == '.')
         dmg |= NORTH;
     if (tile_at(board, row + 1, col) == '.')
@@ -106,7 +108,7 @@ uint8_t adj_damaged(Board board, int row, int col)
 
 uint8_t possible_exists(Board board, int row, int col)
 {
-    uint8_t exits = 0;
+    uint8_t exits = NONE;
 
     char n = tile_at(board, row - 1, col);
     if (n == '|' || n == '7' || n == 'F')
@@ -121,24 +123,80 @@ uint8_t possible_exists(Board board, int row, int col)
     if (w == '-' || w == 'F' || w == 'L')
         exits |= WEST;
 
-    printf("%d\n", exits);
+    if (exits == NORTH || exits == SOUTH || exits == WEST || exits == EAST || exits == NONE)
+        exits |= adj_damaged(board, row, col);
 
     return exits;
+}
+
+int sweep(Board board)
+{
+    int changed = 0;
+
+    for (int r = 0; r < board.height; r++) {
+        for (int c = 0; c < board.width; c++) {
+            if (tile_at(board, r, c) == '.') {
+                char replacement = exits_to_tile(possible_exists(board, r, c));
+                if (replacement != '\0') {
+                    set_tile(board, r, c, replacement);
+                    ++changed;
+                }
+            }
+        }
+    }
+
+    return changed;
+}
+
+uint64_t print_time(Board board)
+{
+    uint64_t ms = 0;
+    for (int r = 0; r < board.height; r++) {
+        for (int c = 0; c < board.width; c++) {
+            int mult = 1 + r + 1000 *c;
+            switch (tile_at(board, r, c)) {
+                case '|': 
+                    ms += 2 * mult;
+                    break;
+                case '-':
+                    ms += 3 * mult;
+                    break;
+                case 'F':
+                    ms += 5 * mult;
+                    break;
+                case '7':
+                    ms += 7 * mult;
+                    break;
+                case 'L':
+                    ms += 11 * mult;
+                    break;
+                case 'J':
+                    ms += 13 * mult;
+                    break;
+            }
+        }
+    }
+
+    return ms;
+}
+
+void p1(Board board)
+{
+    int changed = 0;
+    do
+    {
+        changed = sweep(board);
+    } 
+    while (changed > 0);
+    
+    uint64_t p1 = print_time(board);
+    printf("P1: %" PRIu64 "\n", p1);
 }
 
 int main(void)
 {
     Board board = load_board();
-
-    printf("%d %d\n", board.height, board.width);
-
-
-
-    
-    set_tile(board, 2, 0, '#');
-    printf("\n%c\n\n", exits_to_tile(possible_exists(board, 3, 0)));
-
-    print_board(board);
+    p1(board);
 
     free(board.tiles);
 
