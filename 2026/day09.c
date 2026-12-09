@@ -3,8 +3,25 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <inttypes.h>
+#include <stdbool.h>
 
 #define BUFF_LEN 1024
+
+#define UNKNOWN 0
+#define ON 1
+#define OFF 2
+
+typedef struct {
+    int on;
+    int off;
+    int unknown;
+} EdgesFound;
+
+typedef struct {
+    uint8_t *h;
+    uint8_t *v;
+    int height, width;
+} Edges;
 
 #define NONE  0b0000
 #define NORTH 0b0001
@@ -17,16 +34,6 @@ typedef struct {
     int height;
     int width;
 } Board;
-
-void print_board(Board board)
-{
-    for (int r = 0; r < board.height; r++) {
-        for (int c = 0; c < board.width; c++) {
-            printf("%c", board.tiles[r * board.width + c]);
-        }
-        putchar('\n');
-    }
-}
 
 Board load_board(void)
 {
@@ -84,6 +91,16 @@ char tile_at(Board board, int row, int col)
         return '\0';
 
     return board.tiles[row * board.width + col];
+}
+
+void print_board(Board board)
+{
+    for (int r = 0; r < board.height; r++) {
+        for (int c = 0; c < board.width; c++) {
+            printf("%c", tile_at(board, r, c));
+        }
+        putchar('\n');
+    }
 }
 
 void set_tile(Board board, int row, int col, char ch)
@@ -193,10 +210,203 @@ void p1(Board board)
     printf("P1: %" PRIu64 "\n", p1);
 }
 
+uint8_t tile_to_exits(char t)
+{
+    switch (t) {
+        case '|': return NORTH | SOUTH;
+        case '-': return EAST | WEST;
+        case '7': return WEST | SOUTH;
+        case 'F': return EAST | SOUTH;
+        case 'L': return NORTH | EAST;
+        case 'J': return NORTH | WEST;
+        default: return NONE;
+    }
+}
+
+uint8_t *edge_at(Edges e, int r, int c, uint8_t dir)
+{
+    switch (dir) {
+        case EAST: return c < e.width - 1 ? &e.h[r * (e.width - 1) + c] : NULL;
+        case WEST: return c > 0 ? &e.h[r * (e.width - 1) + c - 1] : NULL;
+        case SOUTH: return r < e.height - 1 ? &e.v[r * e.width + c] : NULL;
+        case NORTH: return r > 0 ? &e.v[(r - 1) * e.width + c] : NULL;
+    }
+
+    return NULL;
+}
+
+bool set_edge(Edges e, int r, int c, uint8_t dir, uint8_t state)
+{
+    uint8_t *p = edge_at(e, r, c, dir);
+    if (!p)
+        return state == OFF;
+    if (*p != UNKNOWN && *p != state)
+        return false;
+    *p = state;
+    return true;
+}
+
+static const uint8_t cardinals[] = { NORTH, SOUTH, EAST, WEST };
+
+EdgesFound count_edges(Edges edges, int r, int c)
+{
+    EdgesFound found = { .on = 0, .off = 0, .unknown = 0 };
+
+    for (int d = 0; d < 4; d++) {
+        uint8_t *e = edge_at(edges, r, c, cardinals[d]);
+        if (!e)
+            continue;
+        if (*e == ON) ++found.on;
+        else if (*e == OFF) ++found.off;
+        else if (*e == UNKNOWN) ++found.unknown;
+    }
+    
+    return found;
+}
+
+void print_edges_count(Edges edges, int r, int c)
+{
+    EdgesFound found = count_edges(edges, r, c);
+
+    printf("(%d,%d): %d on, %d off, %d unknown\n", r, c, found.on, found.off, found.unknown);
+}
+
+uint8_t opposite(uint8_t dir)
+{
+    switch (dir) {
+        case NORTH: return SOUTH;
+        case SOUTH: return NORTH;
+        case EAST: return WEST;
+        case WEST: return EAST;
+    }
+}
+
+void step(int *r, int *c, uint8_t dir) {
+    switch (dir) {
+        case NORTH: *--r; break;
+        case SOUTH: *++r; break;
+        case EAST: *++c; break;
+        case WEST: *--c; break;
+    }
+}
+
+bool walk_loop(Board board, Edges edges, int open_count) 
+{
+    int start_r = -1, start_c = -1;
+    for (int i = 0; i < board.height * board.width; i++) {
+        if (board.tiles[i] != '#') {
+            start_r = i / board.width;
+            start_c = i % board.width;
+            break;
+        }
+    }
+
+    int r = start_r, c = start_c, visited = 0;
+    uint8_t came_from = NONE;
+    do {
+        if (tile_at(board, r, c) == '#' || count_edges(edges, r, c).on != 2)
+            return false;
+        if (++visited > open_count)
+            return false;
+        for (int d = 0; d < 4; d++) {
+            uint8_t dir = cardinals[d];
+            if (dir == came_from)
+                continue;
+            uint8_t *e = edge_at(edges, r, c, dir);
+            if (e && *e == ON) {
+                step(&r, &c, dir);
+                came_from = opposite(dir);
+                break;
+            }
+        }
+    }
+    while (!(r == start_r && c == start_c));
+
+    return visited == open_count;
+}
+
+bool propogate(Edges edges)
+{
+    // for (int r = 0; r < edges.height; r++) {
+    //     for (int c = 0; c < edges.width; c++) {
+    //         EdgesFound found = count_edges(edges, r, c);
+    //         printf("%d %d: on: %d  off: %d  unknown: %d\n", r, c, found.on, found.off, found.unknown);
+
+    //         if (found.on == 2)
+    //             continue;
+    //         uint8_t *exits = exits_at()
+    //         for (int d = 0; d < 4; d++) {
+    //             uint8_t state = (exits & cardinals[d] ? ON : OFF);
+    //             if (!set_edge(edges, r, c, cardinals[d], state))
+    //                 fprintf(stderr, "Conflict at (%d,%d)\n", r, c);
+    //         }
+    //         // char t = tile_at(board, r, c);
+    //         // if (t == '.')
+    //         //     continue;
+    //         // uint8_t exits = (t == '#') ? NONE : tile_to_exits(t);
+    //         // for (int d = 0; d < 4; d++) {
+    //         //     uint8_t state = (exits & cardinals[d] ? ON : OFF);
+    //         //     if (!set_edge(edges, r, c, cardinals[d], state))
+    //         //         fprintf(stderr, "Conflict at (%d,%d)\n", r, c);
+    //         // }
+    //     }
+    // }
+
+    return true;
+}
+
+void p2(Board board)
+{    
+    Edges edges = { .height = board.height, .width = board.width};
+    edges.h = calloc(board.height * (board.width - 1), sizeof(*edges.h));
+    edges.v = calloc((board.height - 1) * board.width, sizeof(*edges.v));
+
+    int start_row = -1, start_col = -1;
+    for (int r = 0; r < board.height; r++) {
+        for (int c = 0; c < board.width; c++) {
+            char t = tile_at(board, r, c);
+            if (t == '.') {
+                if (start_row == -1 && start_col == -1) {
+                    start_row = r;
+                    start_col = c;
+                }
+                continue;
+            }
+                
+            uint8_t exits = (t == '#') ? NONE : tile_to_exits(t);
+            for (int d = 0; d < 4; d++) {
+                uint8_t state = (exits & cardinals[d] ? ON : OFF);
+                if (!set_edge(edges, r, c, cardinals[d], state))
+                    fprintf(stderr, "Conflict at (%d,%d)\n", r, c);
+            }
+        }
+    }
+    
+    printf("%d %d\n", start_row, start_col);
+    int open_tiles = 0;
+    for (int i = 0; i < board.height * board.width; i++) {
+        if (board.tiles[i] != '#')
+            ++open_tiles;
+    }
+        
+    printf("%d\n", open_tiles);
+
+    // for (int d = 0; d < 4; d++) {
+    //     uint8_t *edge = edge_at(edges, 1, 4, cardinals[d]);
+    //     printf("edge: %d\n", *edge);
+    // }
+    //propogate(edges);
+
+    //EdgesFound res = count_edges(edges, 1, 4);
+    //printf("%d %d\n", res.on, res.unknown);
+}
+
 int main(void)
 {
     Board board = load_board();
+   
     p1(board);
+    p2(board);
 
     free(board.tiles);
 
