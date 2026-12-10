@@ -97,7 +97,16 @@ void print_board(Board board)
 {
     for (int r = 0; r < board.height; r++) {
         for (int c = 0; c < board.width; c++) {
-            printf("%c", tile_at(board, r, c));
+            char ch = tile_at(board, r, c);
+            switch (ch) {
+                case 'F': fputs("┌", stdout); break;
+                case '7': fputs("┐", stdout); break;
+                case 'L': fputs("└", stdout); break;
+                case 'J': fputs("┘", stdout); break;
+                case '|': fputs("│", stdout); break;
+                case '-': fputs("─", stdout); break;
+                default:  putchar(ch);        break;
+            }
         }
         putchar('\n');
     }
@@ -355,6 +364,12 @@ bool propogate(Edges edges)
     return true;
 }
 
+bool solve(Board board, Edges edges, int open_count, int start_row, int start_col)
+{
+    EdgesFound found = count_edges(edges, start_row, start_col);
+    printf("%d,%d: on: %d   off: %d   unknown: %d\n", start_row, start_col, found.on, found.off, found.unknown);
+}
+
 void p2(Board board)
 {    
     Edges edges = { .height = board.height, .width = board.width};
@@ -376,8 +391,7 @@ void p2(Board board)
             uint8_t exits = (t == '#') ? NONE : tile_to_exits(t);
             for (int d = 0; d < 4; d++) {
                 uint8_t state = (exits & cardinals[d] ? ON : OFF);
-                if (!set_edge(edges, r, c, cardinals[d], state))
-                    fprintf(stderr, "Conflict at (%d,%d)\n", r, c);
+                !set_edge(edges, r, c, cardinals[d], state);
             }
         }
     }
@@ -390,7 +404,7 @@ void p2(Board board)
     }
         
     printf("%d\n", open_tiles);
-
+    solve(board, edges, open_tiles, start_row, start_col);
     // for (int d = 0; d < 4; d++) {
     //     uint8_t *edge = edge_at(edges, 1, 4, cardinals[d]);
     //     printf("edge: %d\n", *edge);
@@ -406,6 +420,7 @@ int main(void)
     Board board = load_board();
    
     p1(board);
+    print_board(board);
     p2(board);
 
     free(board.tiles);
