@@ -11,7 +11,7 @@ typedef struct {
   size_t num_of_elts;
 } DHeap ;
 
-DHeap *heap_new(void);
+DHeap *d_heap_new(void);
 void d_heap_push(DHeap *h, void *item, int (*priority)(const void *));
 void *d_heap_pop(DHeap *h, int (*priority)(const void *));
 
@@ -26,7 +26,7 @@ void d_heap_free(DHeap *h);
 #define HT_SIZE 1000
 #define HEAP_PARENT(i) (((i) - 1) / 2)
 
-DHeap *heap_new(void)
+DHeap *d_heap_new(void)
 {
   DHeap *h = malloc(sizeof(DHeap));
   h->num_of_elts = 0;
