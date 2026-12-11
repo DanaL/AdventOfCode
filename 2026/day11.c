@@ -1,25 +1,27 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdint.h>
+#include <inttypes.h>
 
 #define BUFF_LEN 1024
 
 int main(void)
 {    
-    long acc = 2026;
+    int64_t acc = 2026;
 
     FILE *fp = fopen("data/day11.txt", "r");
     char buffer[BUFF_LEN];
     char *end, *cond;
-    long x, y;
+    int64_t x, y;
     char op;
     while (fgets(buffer, BUFF_LEN, fp)) {
         if (strncmp(buffer, "acc = acc", 9) == 0) {
-            x = strtol(buffer + 11, &end, 10);            
+            x = strtoll(buffer + 11, &end, 10);            
             cond = strstr(end, "if");
             if (cond) {
                 op = cond[7];
-                y = strtol(cond + 8, &end, 10);                
+                y = strtoll(cond + 8, &end, 10);                
             } 
             else {
                 op = '\0';
@@ -33,11 +35,11 @@ int main(void)
                 acc += x;
         }
         else {
-            x = strtol(buffer + 5, &end, 10);
+            x = strtoll(buffer + 5, &end, 10);
             cond = strstr(end, "if");
             if (cond) {
                 op = cond[7];
-                y = strtol(cond + 8, &end, 10);
+                y = strtoll(cond + 8, &end, 10);
             }
             else {
                 op = '\0';
@@ -53,7 +55,7 @@ int main(void)
     }
     fclose(fp);
 
-    printf("P1: %ld\n", acc);
+    printf("P1: %" PRId64 "\n", acc);
 
     return 0;
 }
