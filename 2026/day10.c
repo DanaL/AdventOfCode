@@ -6,6 +6,9 @@
 #include <inttypes.h>
 #include <limits.h>
 
+#define DANA_HEAP_IMPLEMENTATION
+#include "dana_heap.h"
+
 typedef struct {
     uint16_t *keys;
     bool *used;
@@ -18,14 +21,8 @@ typedef struct {
 typedef struct {
     uint16_t robots[MAX_BOTS];
     int moves;
-    
+    int priority;
 } MazeState;
-
-void state_free(MazeState *state)
-{
-    free(state->robots);
-    free(state);
-}
 
 typedef struct {
     int height;
@@ -64,33 +61,16 @@ void print_maze(Maze maze)
     }
 }
 
-bool in_bounds(Maze maze, int row, int col)
-{
-    return row >= 0 && row < maze.height && col >= 0 && col < maze.width;
-}
-
 int move(Maze maze, int n, int dir)
 {
     int row = n / maze.width;
     int col = n % maze.width;
 
     switch (dir) {
-        case UP: 
-            if (in_bounds(maze, row - 1, col)) 
-                return (row - 1) * maze.width + col;
-            break;
-        case DOWN: 
-            if (in_bounds(maze, row + 1, col)) 
-                return (row + 1) * maze.width + col;
-            break;
-        case LEFT:
-            if (in_bounds(maze, row, col - 1)) 
-                return row * maze.width + col - 1;
-            break;
-        case RIGHT:
-            if (in_bounds(maze, row, col + 1)) 
-                return row * maze.width + col + 1;
-            break;
+        case UP: return (row - 1) * maze.width + col;
+        case DOWN: return (row + 1) * maze.width + col;
+        case LEFT: return row * maze.width + col - 1;
+        case RIGHT: return row * maze.width + col + 1;
     }
 
     return -1;
@@ -146,7 +126,7 @@ uint64_t walk_maze_p1(Maze maze)
 }
 
 // FNV-1a hash
-uint64_t hash_robot_pos(const int *robots, int num_bots)
+uint64_t hash_robot_pos(const uint16_t *robots, int num_bots)
 {
     uint64_t h = 14695981039346656037ULL;
     for (int j = 0; j < num_bots; j++) {
@@ -161,7 +141,7 @@ uint64_t hash_robot_pos(const int *robots, int num_bots)
     return h;
 }
 
-void visited_grow(VisistedSet *vs)
+void visited_grow(VisitedSet *vs)
 {
     size_t old_cap = vs->capacity;
     uint16_t *old_keys = vs->keys;
@@ -188,13 +168,13 @@ void visited_grow(VisistedSet *vs)
     free(old_used);
 }
 
-bool visited_add(VisitedSet *vs, const int *robots)
+bool visited_add(VisitedSet *vs, const uint16_t *robots)
 {
     size_t mask = vs->capacity - 1;
     size_t i = hash_robot_pos(robots, vs->num_bots) & mask;
 
     while (vs->used[i]) {
-        if (memcmp(&vs->keys[i * vs->num_bots], robots, vs->num_bots * sizeof(int)) == 0)
+        if (memcmp(&vs->keys[i * vs->num_bots], robots, vs->num_bots * sizeof(uint16_t)) == 0)
             return false;
         i = (i + 1) & mask;
     }
@@ -209,7 +189,7 @@ bool visited_add(VisitedSet *vs, const int *robots)
     }
 
     vs->used[i] = true;
-    memcpy(&vs->keys[i * vs->num_bots], robots, vs->num_bots * sizeof(int));
+    memcpy(&vs->keys[i * vs->num_bots], robots, vs->num_bots * sizeof(uint16_t));
     ++vs->count;
 
     return true;
@@ -225,58 +205,134 @@ bool finished_p2(Maze *maze, const MazeState *state, int num_bots)
     return true;
 }
 
-#define Q_CHUNK 2 << 15
-uint64_t pathfind_p2(Maze maze, MazeState state, int num_bots) 
-{
-    VisitedSet vs = { .num_bots = num_bots, .capacity = 1 << 22, .count = 0 };
-    vs.used = calloc(vs.capacity, sizeof(bool));
-    vs.keys = malloc(vs.capacity * vs.num_bots * sizeof(uint16_t));
-
-    MazeState *q = malloc(Q_CHUNK * sizeof(MazeState));
-    q[0] = state;
-    int head = 0, tail = 1;
-    uint64_t path_len = 0;
-    int area = maze.height * maze.width;
-    
-    while (head < tail) {
-        MazeState curr = q[head++];
-
-        if (finished_p2(&maze, &curr, num_bots)) {
-            path_len = curr.moves;
-            break;
+void print_board_state(Maze maze, MazeState state, int num_bots)
+{    
+    for (int j = 0; j < maze.height * maze.width; j++) {
+        char ch = maze.sqs[j] != '@' ? maze.sqs[j] : '.';
+        for (int k = 0; k < num_bots; k++) {
+            if (state.robots[k] == j)
+             ch = '@';
         }
+
+        putchar(ch);
+        if ((j+1) % maze.width == 0)
+            putchar('\n');
+    }
+}
+
+void floodfill(Maze maze, int *map, int start)
+{
+    int area = maze.height * maze.width;
+    int *q = malloc(area * sizeof *q);
+    q[0] = start;
+    map[start] = 0;
+    int head = 0, tail = 1;
+
+    while (head < tail) {
+        int n = q[head++];
         
-        for (int dir = 0; dir < 4; dir++) {
-            MazeState next = { .moves = curr.moves + 1 };
-            for (int j = 0; j < num_bots; j++) {
-                int mv = move(maze, curr.robots[j], dir);
-                next.robots[j] = maze.sqs[mv] != '#' ? mv : curr.robots[j];
-            }
-
-
-            int next = move(maze,)
-            
-            
-            
+        for (int d = 0; d < 4; d++) {
             int next = move(maze, n, dirs[d]);
-            if (next != -1 && visited[next] == INT_MAX && maze.sqs[next] != '#') {
+            if (maze.sqs[next] != '#' && map[next] == INT_MAX) {
                 q[tail++] = next;
-                visited[next] = steps + 1;
+                map[next] = map[n] + 1;
             }
         }
     }
 
     free(q);
+}
+
+int* calc_dist_map(Maze maze)
+{
+    int area = maze.height * maze.width;
+    int *map = malloc(area * sizeof(int));
+    for (int j = 0; j < area; j++) {
+        map[j] = INT_MAX;
+    }
+
+    for (int j = 0; j < area; j++) {
+        if (maze.sqs[j] == 'S') {
+            floodfill(maze, map, j);
+        }
+    }
+
+    return map;
+}
+
+int state_priority(const void *item) 
+{
+    const MazeState *s = item;
+
+    return s->priority;
+}
+
+uint64_t pathfind_p2(Maze maze, MazeState state, int num_bots) 
+{
+    uint64_t path_len = 0;
+    int *dist_map = calc_dist_map(maze);
+
+    VisitedSet vs = { .num_bots = num_bots, .capacity = 1 << 22, .count = 0 };
+    vs.used = calloc(vs.capacity, sizeof(bool));
+    vs.keys = malloc(vs.capacity * vs.num_bots * sizeof(uint16_t));
+    
+    DHeap *heap = d_heap_new();
+    MazeState *start = malloc(sizeof *start);
+    *start = state;
+    d_heap_push(heap, start, state_priority);
+
+    MazeState *curr;
+    while ((curr = d_heap_pop(heap, state_priority))) {
+        if (!visited_add(&vs, curr->robots)) {
+            free(curr);
+            continue;
+        }
+
+        if (finished_p2(&maze, curr, num_bots)) {
+            path_len = curr->moves;
+            free(curr);
+            break;
+        }
+        
+        for (int dir = 0; dir < 4; dir++) {            
+            MazeState next = { .moves = curr->moves + 1 };
+            for (int j = 0; j < num_bots; j++) {
+                int mv = move(maze, curr->robots[j], dirs[dir]);
+                
+                if (maze.sqs[mv] == '#')
+                    next.robots[j] = curr->robots[j];
+                else
+                    next.robots[j] = mv;
+            }
+
+            int h = 0;
+            for (int j = 0; j < num_bots; j++) {
+                if (dist_map[next.robots[j]] > h)
+                    h = dist_map[next.robots[j]];
+            }
+            next.priority = next.moves + h;
+
+            MazeState *n = malloc(sizeof *n);
+            *n = next;
+            d_heap_push(heap, n, state_priority);
+        }
+
+        free(curr);
+    }
+
+    while ((curr = d_heap_pop(heap, state_priority)))
+        free(curr);
+    d_heap_free(heap);
     free(vs.used);
     free(vs.keys);
+    free(dist_map);
 
     return path_len;
 }
 
 uint64_t walk_maze_p2(Maze maze)
 {
-    uint64_t total_steps = 0;
-    int robots[20];
+    int robots[12];
     int num_bots = 0;
 
     for (int j = maze.width; j < maze.height * maze.width; j++) {
@@ -290,9 +346,7 @@ uint64_t walk_maze_p2(Maze maze)
         state.robots[j] = robots[j];
     }
 
-    pathfind_p2(maze, state, num_bots);
-
-    return total_steps;
+    return pathfind_p2(maze, state, num_bots);;
 }
 
 int main(void)
