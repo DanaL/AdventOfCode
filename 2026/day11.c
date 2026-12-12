@@ -6,6 +6,7 @@
 
 #define INSTR_COUNT 200
 #define BUFF_LEN 1024
+#define RANGE_CAP 1000000
 
 #define ADD 1
 #define SUB 2
@@ -57,8 +58,38 @@ int64_t exec(const Instr *program, int64_t initial)
     return acc;
 }
 
+static inline int64_t max64(int64_t a, int64_t b)
+{
+    return a > b ? a : b;
+}
+
+static inline int64_t min64(int64_t a, int64_t b)
+{
+    return a < b ? a : b;
+}
+
+static void push_range(Range *ranges, size_t *count, int64_t low, int64_t high)
+{
+    if (low > high)
+        return;
+
+    ranges[*count].low = low;
+    ranges[*count].high = high;
+    ++*count;
+}
+
+static int cmp_ranges(const void *a, const void *b)
+{
+    Range range_a = *(const Range *)a;
+    Range range_b = *(const Range *)b;
+
+    if (range_a.low < range_b.low) return -1;
+    if (range_a.low > range_b.low) return 1;
+    return 0;
+}
+
 int main(void)
-{    
+{
     Instr program[INSTR_COUNT] = {0};
     FILE *fp = fopen("data/day11.txt", "r");
     char buffer[BUFF_LEN];
@@ -100,9 +131,9 @@ int main(void)
     int64_t p1 = exec(program, 2026);
     printf("P1: %" PRId64 "\n", p1);
 
-    Range *curr = malloc(BUFF_LEN * sizeof(Range));
-    Range *next = malloc(BUFF_LEN * sizeof(Range));
-    size_t curr_n = 1, cap = BUFF_LEN;
+    Range *curr = malloc(RANGE_CAP * sizeof(Range));
+    Range *next = malloc(RANGE_CAP * sizeof(Range));
+    size_t curr_len = 1, cap = RANGE_CAP;
 
     curr[0].low = 2026;
     curr[0].high = 2026;
@@ -111,52 +142,111 @@ int main(void)
         Instr instr = program[j];
         size_t next_idx = 0;
 
-        for (int k = 0; k < curr_n; k++) {
+        // Each range in curr can produce at most 2 in next.
+        if (2 * curr_len > cap) {
+            fprintf(stderr, "Too many ranges at line %d: %zu (cap %zu)\n",
+                    j + 1, curr_len, cap);
+            exit(EXIT_FAILURE);
+        }
+
+        for (size_t k = 0; k < curr_len; k++) {
             Range range = curr[k];
 
             switch (instr.op) {
             case ADD:
                 if (instr.cmp == '\0') {
-                    next[next_idx].low = range.low - instr.x;
-                    next[next_idx].high = range.high - instr.x;
-                }                    
-                else if (instr.cmp == '>' && range.high == instr.y)
-                    next[next_idx].high -= instr.x;
-                else if (instr.cmp == '<' && range.low == instr.y)
-                    next[next_idx].low -= instr.x;
-                break;
-            case SUB:
-                if (instr.cmp == '\0') {
-                    next[next_idx].low = instr.x - range.low;
-                    next[next_idx].high = instr.x - range.high;
+                    push_range(next, &next_idx,
+                               range.low - instr.x,
+                               range.high - instr.x);
                 }
-                else if (instr.cmp == '>' && range.high == instr.y)
+                else if (instr.cmp == '>') {
+                    // false branch
+                    push_range(next, &next_idx,
+                               range.low,
+                               min64(range.high, instr.y));
+
+                    // true branch
+                    push_range(next, &next_idx,
+                               max64(range.low - instr.x, instr.y + 1),
+                               range.high - instr.x);
+                }
+                else if (instr.cmp == '<') {
+                    // true branch
+                    push_range(next, &next_idx,
+                               range.low - instr.x,
+                               min64(range.high - instr.x, instr.y - 1));
+
+                    // false branch
+                    push_range(next, &next_idx,
+                               max64(range.low, instr.y),
+                               range.high);
+                }
+                break;
+            case SUB:                
+                if (instr.cmp == '\0') {
+                    push_range(next, &next_idx,
+                            instr.x - range.high,
+                            instr.x - range.low);
+                }
+                else if (instr.cmp == '>')
                 {
-                    next[next_idx].low = instr.x - range.low;
-                    next[next_idx].high = instr.x - range.high;
-                }                    
-                else if (instr.cmp == '<' && range.low == instr.y)
+                    // true branch
+                    push_range(next, &next_idx, max64(
+                        instr.x - range.high, instr.y + 1), instr.x - range.low);
+
+                    // false branch
+                    push_range(next, &next_idx,
+                               range.low,
+                               min64(range.high, instr.y));
+                }
+                else if (instr.cmp == '<')
                 {
-                    next[next_idx].low = instr.x - range.low;
-                    next[next_idx].high = instr.x - range.high;
+                    // true branch
+                    push_range(next, &next_idx, instr.x - range.high, 
+                        min64(instr.x - range.low, instr.y - 1));
+                        
+                    // false branch
+                    push_range(next, &next_idx,
+                               max64(range.low, instr.y),
+                               range.high);
                 }
                 break;
             }
-            ++next_idx;
         }
 
-        // copy next into range. Will need to sort next and check if we need to 
-        // increase capacity eventually...
-        for (int k = 0; k < next_idx; k++) {
-            if (next[k].low > next[k].high) {
-                int64_t tmp = next[k].low;
-                next[k].low = next[k].high;
-                next[k].high = tmp;
-            }
-            curr[k] = next[k];
+        // I don't imagine this'll happen in the problem data?
+        if (next_idx == 0) {
+            curr_len = 0;
+            continue;
         }
+
+        qsort(next, next_idx, sizeof(Range), cmp_ranges);
+
+        // Merge overlapping/adjacent ranges from next into curr. r is the
+        // range being built; it's written out when a gap is found, and once
+        // more at the end.
+        size_t idx = 0;
+        Range r = next[0];
+        for (size_t m = 1; m < next_idx; m++) {
+            if (r.high >= next[m].low - 1) {
+                r.high = max64(r.high, next[m].high);
+            }
+            else {
+                curr[idx++] = r;
+                r = next[m];
+            }
+        }
+        curr[idx++] = r;
+
+        curr_len = idx;
     }
   
+    int64_t sum = 0;
+    for (size_t j = 0; j < curr_len; j++) {
+        sum += curr[j].high - curr[j].low + 1;
+    }
+    printf("P1: %" PRId64 "\n", sum);
+
     free(next);
     free(curr);
 
