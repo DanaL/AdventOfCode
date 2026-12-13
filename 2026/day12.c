@@ -5,8 +5,16 @@
 #include <limits.h>
 
 #define BUFF_LEN 1024
-#define NUM_PLANS 36
-#define PLAN_WIDTH 19
+
+#ifdef TEST
+    #define NUM_PLANS 4
+    #define PLAN_WIDTH 5
+    #define INPUT_FILE "data/day12_test.txt"
+#else
+    #define NUM_PLANS 36
+    #define PLAN_WIDTH 19
+    #define INPUT_FILE "data/day12.txt"
+#endif
 
 #define READ_RECURSIVE 1
 #define READ_MUNDANE 2
@@ -15,16 +23,14 @@ enum { UP, DOWN, LEFT, RIGHT, NUM_DIRS };
 static const int DR[4] = { -1, 1, 0, 0 };
 static const int DC[4] = { 0, 0, -1, 1 };
 
-static const int OPEN_ROW[4] = { 0, 18, 9, 9 };
-static const int OPEN_COL[4] = { 9, 9, 0, 18 };
+#define MID (PLAN_WIDTH / 2)
+#define END (PLAN_WIDTH - 1)
+
+static const int OPEN_ROW[4] = { 0, END, MID, MID };
+static const int OPEN_COL[4] = { MID, MID, 0, END };
 
 typedef struct {
-    int type;
-    int steps;
-} PathToExit;
-
-typedef struct {
-    int steps[4][4];
+    int64_t steps[4][4];
     char recursive[PLAN_WIDTH * PLAN_WIDTH];
     char mundane[PLAN_WIDTH * PLAN_WIDTH];
     uint8_t cat;
@@ -35,11 +41,11 @@ void print_plan(Plan plan)
 {
     printf("Plan %c\n\n", plan.title);
     char *s = plan.mundane;    
-    char buffer[20] = {0};
+    char buffer[PLAN_WIDTH + 1] = {0};
     for (int j = 0; j < PLAN_WIDTH; j++) {
         memcpy(buffer, s, PLAN_WIDTH);
         printf("%s\n", buffer);
-        s += 19;
+        s += PLAN_WIDTH;
     }
 }
 
@@ -162,37 +168,40 @@ void categorize_plan(Plan *plan)
 
 int main(void)
 {
-    Plan plans[NUM_PLANS] = {0};
-    int np = -1, mode = 0;
+    char titles[NUM_PLANS] = {0};
+    Plan plans[256] = {0};
+    int np = 0, mode = 0;
     char buffer[BUFF_LEN];
-    FILE *fp = fopen("data/day12.txt", "r");
+    FILE *fp = fopen(INPUT_FILE, "r");
     char *s;
+    unsigned char title;
     while (fgets(buffer, BUFF_LEN, fp)) {
         if (strstr(buffer, "Room")) {
-            ++np;
-            plans[np].title = buffer[6];
+            title = buffer[6];
+            plans[title].title = title;
             mode = 0;
             s = NULL;
+            titles[np++] = title;
         }
         else if (buffer[0] == '\n' && mode == 0) {
             mode = READ_RECURSIVE;
-            s = plans[np].recursive;
+            s = plans[title].recursive;
         }
         else if (buffer[0] == '\n' && mode == READ_RECURSIVE) {
             mode = READ_MUNDANE;
-            s = plans[np].mundane;
+            s = plans[title].mundane;
         }
         else if (strlen(buffer) > 1) {
             memcpy(s, buffer, PLAN_WIDTH);
             s += PLAN_WIDTH;
         }
     }
-    ++np;
 
-    for (int j = 0; j < np; j++)
-        categorize_plan(&plans[j]);
+    //for (int j = 0; j < np; j++)
+    //    categorize_plan(&plans[j]);
 
-    print_recursive(plans, np, plans[0]);
+    print_plan(plans['9']);
+    //print_recursive(plans, np, plans[0]);
 
     return 0;
 }
