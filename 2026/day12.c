@@ -3,8 +3,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <limits.h>
+#include <inttypes.h>
 
 #define BUFF_LEN 1024
+
+#define TEST
 
 #ifdef TEST
     #define NUM_PLANS 4
@@ -166,9 +169,28 @@ void categorize_plan(Plan *plan)
     }
 }
 
+void dijkstra(unsigned char title, const char *map, const int64_t steps[256][4][4], int64_t out[4][4])
+{
+    int row = OPEN_ROW[UP];
+    int col = OPEN_COL[UP];
+    
+    int64_t table[PLAN_WIDTH * PLAN_WIDTH];
+    for (int j = 0; j < PLAN_WIDTH * PLAN_WIDTH; j++)
+        table[j] = INT_MAX;
+    table[row * PLAN_WIDTH + col] = 1; // 1 because it took one step to go from other room to this one??
+    
+    for (int j = 0; j < PLAN_WIDTH * PLAN_WIDTH; j++) {
+        putchar(map[j]);
+        if ((j + 1) % PLAN_WIDTH == 0)
+            putchar('\n');
+    }
+
+    out[3][2] = 77;
+}
+
 int main(void)
 {
-    char titles[NUM_PLANS] = {0};
+    unsigned char titles[NUM_PLANS] = {0};
     Plan plans[256] = {0};
     int np = 0, mode = 0;
     char buffer[BUFF_LEN];
@@ -197,11 +219,15 @@ int main(void)
         }
     }
 
-    //for (int j = 0; j < np; j++)
-    //    categorize_plan(&plans[j]);
-
-    print_plan(plans['9']);
-    //print_recursive(plans, np, plans[0]);
+    int64_t steps[256][4][4] = {0};
+    for (int j = 0; j < np; j++) {
+        unsigned char title = titles[j];
+        categorize_plan(&plans[title]);
+        memcpy(steps[title], plans[title].steps, sizeof steps[title]);
+    }
+    
+    int64_t next[4][4];
+    dijkstra('T', plans['T'].recursive, steps, next);
 
     return 0;
 }
