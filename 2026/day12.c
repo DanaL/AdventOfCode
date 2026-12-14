@@ -29,6 +29,8 @@ static const int DC[4] = { 0, 0, -1, 1 };
 #define MID (PLAN_WIDTH / 2)
 #define END (PLAN_WIDTH - 1)
 
+#define BIG (INT64_MAX / 2)
+
 static const int OPEN_ROW[4] = { 0, END, MID, MID };
 static const int OPEN_COL[4] = { MID, MID, 0, END };
 
@@ -115,9 +117,8 @@ static bool in_bounds(int row, int col)
 void bfs(Plan *plan, int start_edge)
 {
     int start_n = OPEN_ROW[start_edge] * PLAN_WIDTH + OPEN_COL[start_edge];
-    int area = PLAN_WIDTH * PLAN_WIDTH;
-    int sqs[area];
-    for (int j = 0; j < area; j++)
+    int sqs[PLAN_WIDTH * PLAN_WIDTH];
+    for (int j = 0; j < PLAN_WIDTH * PLAN_WIDTH; j++)
         sqs[j] = -1;
     sqs[start_n] = 0;
 
@@ -169,23 +170,39 @@ void categorize_plan(Plan *plan)
     }
 }
 
-void dijkstra(unsigned char title, const char *map, const int64_t steps[256][4][4], int64_t out[4][4])
+void foo(unsigned char title, const char *map, const int64_t steps_table[256][4][4], int64_t out[4][4])
 {
-    int row = OPEN_ROW[UP];
-    int col = OPEN_COL[UP];
-    
-    int64_t table[PLAN_WIDTH * PLAN_WIDTH];
-    for (int j = 0; j < PLAN_WIDTH * PLAN_WIDTH; j++)
-        table[j] = INT_MAX;
-    table[row * PLAN_WIDTH + col] = 1; // 1 because it took one step to go from other room to this one??
-    
-    for (int j = 0; j < PLAN_WIDTH * PLAN_WIDTH; j++) {
-        putchar(map[j]);
-        if ((j + 1) % PLAN_WIDTH == 0)
-            putchar('\n');
+    // build the initial matrix of connections
+    int64_t matrix[PLAN_WIDTH * PLAN_WIDTH];
+    for (int r = 0; r < PLAN_WIDTH; r++) {
+        for (int c = 0; c < PLAN_WIDTH; c++) {
+            unsigned char cell = map[r * PLAN_WIDTH + c];
+            for (int d = 0; d < NUM_DIRS; d++) {
+                int64_t adj_r = r + DR[d], adj_c = c + DR[d];                
+                if (!in_bounds(adj_r, adj_c))
+                    continue;
+                unsigned char t = map[adj_r * PLAN_WIDTH + adj_c];
+                int steps[4][4];
+                memcpy(steps, steps_table[t], sizeof steps);
+            }
+        }
     }
 
-    out[3][2] = 77;
+    // int row = OPEN_ROW[UP];
+    // int col = OPEN_COL[UP];
+    
+    // int64_t table[PLAN_WIDTH * PLAN_WIDTH];
+    // for (int j = 0; j < PLAN_WIDTH * PLAN_WIDTH; j++)
+    //     table[j] = INT_MAX;
+    // table[row * PLAN_WIDTH + col] = 1; // 1 because it took one step to go from other room to this one??
+    
+    // for (int j = 0; j < PLAN_WIDTH * PLAN_WIDTH; j++) {
+    //     putchar(map[j]);
+    //     if ((j + 1) % PLAN_WIDTH == 0)
+    //         putchar('\n');
+    // }
+
+    // out[3][2] = 77;
 }
 
 int main(void)
@@ -227,7 +244,7 @@ int main(void)
     }
     
     int64_t next[4][4];
-    dijkstra('T', plans['T'].recursive, steps, next);
+    foo('T', plans['T'].recursive, steps, next);
 
     return 0;
 }
