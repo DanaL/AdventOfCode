@@ -260,7 +260,7 @@ int* calc_dist_map(Maze maze)
     return map;
 }
 
-int state_priority(const void *item) 
+int64_t state_priority(const void *item) 
 {
     const MazeState *s = item;
 
