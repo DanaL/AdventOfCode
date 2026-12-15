@@ -1,13 +1,14 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <limits.h>
 #include <inttypes.h>
 
-#define BUFF_LEN 1024
+#define DANA_HEAP_IMPLEMENTATION
+#include "dana_heap.h"
 
-#define TEST
+#define BUFF_LEN 1024
 
 #ifdef TEST
     #define NUM_PLANS 4
@@ -42,15 +43,14 @@ typedef struct {
     char title;
 } Plan;
 
-void print_plan(Plan plan)
+int opposite(int dir)
 {
-    printf("Plan %c\n\n", plan.title);
-    char *s = plan.mundane;    
-    char buffer[PLAN_WIDTH + 1] = {0};
-    for (int j = 0; j < PLAN_WIDTH; j++) {
-        memcpy(buffer, s, PLAN_WIDTH);
-        printf("%s\n", buffer);
-        s += PLAN_WIDTH;
+    switch (dir) {
+        case UP: return DOWN;
+        case DOWN: return UP;
+        case LEFT: return RIGHT;
+        case RIGHT: return LEFT;
+        default: return dir;
     }
 }
 
@@ -86,28 +86,16 @@ static const char *TILE[64] = {
     [FOUR_WAY] = "┼"
 };
 
-uint8_t cat_for_plan(Plan plans[], int num_plans, char plan)
-{
-    for (int j = 0; j < num_plans; j++) {
-        if (plans[j].title == plan)
-            return plans[j].cat;
-    }
+// For the dijkstra search
+#define NUM_NODES (PLAN_WIDTH * PLAN_WIDTH * NUM_DIRS)
+#define NODE(r, c, d) (((r) * PLAN_WIDTH + (c)) * NUM_DIRS + (d))
 
-    return 255;
-}
-
-void print_recursive(Plan plans[], int num_plans, Plan plan)
-{
-    printf("Plan %c\n\n", plan.title);
-    for (int r = 0; r < PLAN_WIDTH; r++) {
-        for (int c = 0; c < PLAN_WIDTH; c++) {
-            int n = r * PLAN_WIDTH + c;
-            uint8_t cat = cat_for_plan(plans, num_plans, plan.recursive[n]);
-            printf("%s", TILE[cat]);
-        }
-        putchar('\n');
-    }    
-}
+typedef struct {
+    int row;
+    int col;
+    int dir;
+    int64_t steps;
+} Node;
 
 static bool in_bounds(int row, int col)
 {
@@ -170,39 +158,105 @@ void categorize_plan(Plan *plan)
     }
 }
 
-void foo(unsigned char title, const char *map, const int64_t steps_table[256][4][4], int64_t out[4][4])
+int64_t node_priority(const void *item)
 {
-    // build the initial matrix of connections
-    int64_t matrix[PLAN_WIDTH * PLAN_WIDTH];
-    for (int r = 0; r < PLAN_WIDTH; r++) {
-        for (int c = 0; c < PLAN_WIDTH; c++) {
-            unsigned char cell = map[r * PLAN_WIDTH + c];
-            for (int d = 0; d < NUM_DIRS; d++) {
-                int64_t adj_r = r + DR[d], adj_c = c + DR[d];                
-                if (!in_bounds(adj_r, adj_c))
-                    continue;
-                unsigned char t = map[adj_r * PLAN_WIDTH + adj_c];
-                int steps[4][4];
-                memcpy(steps, steps_table[t], sizeof steps);
+    const Node *n = item;
+
+    return n->steps;
+}
+
+static void push_node(DHeap *q, int row, int col, int dir, int64_t steps)
+{
+    Node *n = malloc(sizeof *n);
+    *n = (Node){ .row = row, .col = col, .dir = dir, .steps = steps };
+    d_heap_push(q, n, node_priority);
+}
+
+void dijkstra(Node start, const char *map, const int64_t steps_table[256][4][4], int64_t out[4][4])
+{
+    // build the initial matrix of distances
+    int64_t dist[NUM_NODES];
+    bool done[NUM_NODES] = {0};
+    for (int j = 0; j < NUM_NODES; j++)
+        dist[j] = BIG;
+    int start_n = NODE(start.row, start.col, start.dir);
+    dist[start_n] = 0;
+    DHeap *q = d_heap_new();
+    push_node(q, start.row, start.col, start.dir, 0);
+
+    Node *curr;
+    while ((curr = d_heap_pop(q, node_priority))) {
+        int n = NODE(curr->row, curr->col, curr->dir);
+
+        // A doorway can be pushed more than once if a shorter route to it
+        // turns up later. The first pop is the shortest; skip the rest.
+        if (done[n]) {
+            free(curr);
+            continue;
+        }
+        done[n] = true;
+
+        unsigned char t = map[curr->row * PLAN_WIDTH + curr->col];
+
+        // Crossing edges: through this room to its other doorways
+        for (int adj_dir = 0; adj_dir < NUM_DIRS; adj_dir++) {
+            if (adj_dir == curr->dir)
+                continue;
+
+            int64_t cross = steps_table[t][curr->dir][adj_dir];
+            if (cross == -1)
+                continue;   // no route through this room between these doorways
+
+            int adj_n = NODE(curr->row, curr->col, adj_dir);
+            int64_t s = curr->steps + cross;
+            if (s < dist[adj_n]) {
+                dist[adj_n] = s;
+                push_node(q, curr->row, curr->col, adj_dir, s);
             }
+        }
+
+        // Stepping edge: out through the doorway we're standing in, into the
+        // facing doorway of the neighbouring room
+        int adj_row = curr->row + DR[curr->dir];
+        int adj_col = curr->col + DC[curr->dir];
+        if (in_bounds(adj_row, adj_col)) {
+            int adj_dir = opposite(curr->dir);
+            int adj_n = NODE(adj_row, adj_col, adj_dir);
+            int64_t s = curr->steps + 1;
+            if (s < dist[adj_n]) {
+                dist[adj_n] = s;
+                push_node(q, adj_row, adj_col, adj_dir, s);
+            }
+        }
+
+        free(curr);
+    }
+
+    d_heap_free(q);
+
+    // Distances from the start doorway to each of the big room's doorways
+    for (int d = 0; d < NUM_DIRS; d++) {
+        int64_t s = dist[NODE(OPEN_ROW[d], OPEN_COL[d], d)];
+        out[start.dir][d] = (s >= BIG) ? -1 : s;
+    }    
+}
+
+void derecurse(int64_t steps_table[256][4][4], const unsigned char *titles, const Plan *plans)
+{
+    int64_t next_table[256][4][4] = {0};
+    
+    for (int t = 0; t < NUM_PLANS; t++) {
+        unsigned char title = titles[t];
+
+        // Search from each of the big room's outward-facing doorways; each
+        // search fills row d of this room's next-level table
+        for (int d = 0; d < NUM_DIRS; d++) {
+            Node start = { .row = OPEN_ROW[d], .col = OPEN_COL[d], .dir = d, .steps = 0 };
+            dijkstra(start, plans[title].recursive, steps_table, next_table[title]);
         }
     }
 
-    // int row = OPEN_ROW[UP];
-    // int col = OPEN_COL[UP];
-    
-    // int64_t table[PLAN_WIDTH * PLAN_WIDTH];
-    // for (int j = 0; j < PLAN_WIDTH * PLAN_WIDTH; j++)
-    //     table[j] = INT_MAX;
-    // table[row * PLAN_WIDTH + col] = 1; // 1 because it took one step to go from other room to this one??
-    
-    // for (int j = 0; j < PLAN_WIDTH * PLAN_WIDTH; j++) {
-    //     putchar(map[j]);
-    //     if ((j + 1) % PLAN_WIDTH == 0)
-    //         putchar('\n');
-    // }
-
-    // out[3][2] = 77;
+    memcpy(steps_table, next_table, sizeof next_table);
 }
 
 int main(void)
@@ -238,13 +292,16 @@ int main(void)
 
     int64_t steps[256][4][4] = {0};
     for (int j = 0; j < np; j++) {
-        unsigned char title = titles[j];
+        title = titles[j];
         categorize_plan(&plans[title]);
         memcpy(steps[title], plans[title].steps, sizeof steps[title]);
     }
     
-    int64_t next[4][4];
-    foo('T', plans['T'].recursive, steps, next);
-
+    for (int level = 1; level <= 9; level++) {
+        derecurse(steps, titles, plans);       
+    }
+    
+     printf("P1: %" PRId64 "\n", steps['T'][LEFT][RIGHT]);
+    
     return 0;
 }
